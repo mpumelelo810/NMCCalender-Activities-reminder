@@ -9,7 +9,7 @@ async function admin(req,env){const t=cookie(req,'sid');if(!t||!/^[a-f0-9]{64}$/
 async function audit(env,a,action,target,details=null){await env.DB.prepare('INSERT INTO audit(admin_id,action,target,at,details) VALUES(?,?,?,?,?)').bind(a,action,target,now(),details?JSON.stringify(details):null).run();}
 const eventChangeFields=[
  ['title','Title'],['date','Activity date'],['start_time','Start time'],['end_time','End time'],
- ['all_day','Schedule'],['location','Location'],['description','Description'],['event_type','Event type'],
+ ['all_day','Schedule'],['location','Location'],['description','Description'],['event_type','Event type'],['calendar_scope','Calendar scope'],
  ['published','Public status'],['cancelled','Cancellation status']
 ];
 const auditEventValue=(field,value)=>{
@@ -18,6 +18,7 @@ const auditEventValue=(field,value)=>{
  if(field==='published')return Number(value)===1?'Published':'Unpublished';
  if(field==='cancelled')return Number(value)===1?'Cancelled':'Active';
  if(field==='event_type')return ({birthday:'Birthday',activity:'Session / Activity',meeting:'Committee meeting'})[value]||String(value);
+ if(field==='calendar_scope')return value==='ministry'?'Ministry-wide event':'Youth calendar';
  return String(value).length>180?String(value).slice(0,177)+'…':String(value);
 };
 async function loginThrottle(req,env){const ip=req.headers.get('cf-connecting-ip')||'unknown',key=await hex(ip),time=Date.now(),row=await env.DB.prepare('SELECT attempts,window_started_at FROM login_attempts WHERE key=?').bind(key).first();if(!row)return {key,blocked:false};const start=Date.parse(row.window_started_at);if(!Number.isFinite(start)||time-start>=15*60*1000)return {key,blocked:false};return {key,blocked:row.attempts>=5};}
@@ -50,7 +51,7 @@ async function api(req,env,url){
  if(p==='/api/updates'&&m==='GET'){
   const since=new Date(Date.now()-24*60*60*1000).toISOString();
   const {results}=await env.DB.prepare(`
-   SELECT id,title,date,start_time,end_time,location,description,category,event_type,all_day,
+   SELECT id,title,date,start_time,end_time,location,description,category,event_type,calendar_scope,all_day,
     CASE WHEN created_at>=? THEN 'Added' ELSE 'Updated' END AS change_type,
     CASE WHEN updated_at>created_at THEN updated_at ELSE created_at END AS changed_at
    FROM events
@@ -119,7 +120,7 @@ async function api(req,env,url){
  if(p==='/api/admin/runs'&&m==='GET')return json((await env.DB.prepare('SELECT id,job,report_date,subject,body,status,detail,created_at FROM notification_runs ORDER BY id DESC LIMIT 50').all()).results);
  if(p==='/api/admin/events'&&m==='POST'){
   const v=validateEvent(await req.json().catch(()=>({})));if(!v.ok)return json({errors:v.errors},400);const id=crypto.randomUUID(),e=v.value,t=now();
-  await env.DB.prepare('INSERT INTO events(id,title,date,start_time,end_time,location,description,category,event_type,all_day,published,cancelled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.all_day,e.published,e.cancelled,t,t).run();
+  await env.DB.prepare('INSERT INTO events(id,title,date,start_time,end_time,location,description,category,event_type,calendar_scope,all_day,published,cancelled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.calendar_scope,e.all_day,e.published,e.cancelled,t,t).run();
   await audit(env,who.admin_id,'create_event',id,{title:e.title,date:e.date,summary:'Added a new calendar activity',changes:[{field:'Title',from:'—',to:e.title},{field:'Activity date',from:'—',to:e.date},{field:'Event type',from:'—',to:e.event_type}]});return json({id},201);
  }
  const publicationPath=p.match(/^\/api\/admin\/events\/([0-9a-f-]{36})\/publication$/);
@@ -145,7 +146,7 @@ async function api(req,env,url){
    if(String(body.start_time??'')!==String(prior.start_time??'')||String(body.end_time??'')!==String(prior.end_time??'')||requestedAllDay!==Boolean(prior.all_day))return json({error:'Only an Administrator can change event times or the all-day setting.'},403);
   }
   const v=validateEvent(body);if(!v.ok)return json({errors:v.errors},400);const e=v.value;
-  const r=await env.DB.prepare('UPDATE events SET title=?,date=?,start_time=?,end_time=?,location=?,description=?,category=?,event_type=?,all_day=?,published=?,cancelled=?,updated_at=? WHERE id=?').bind(e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.all_day,e.published,e.cancelled,now(),x[1]).run();
+  const r=await env.DB.prepare('UPDATE events SET title=?,date=?,start_time=?,end_time=?,location=?,description=?,category=?,event_type=?,calendar_scope=?,all_day=?,published=?,cancelled=?,updated_at=? WHERE id=?').bind(e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.calendar_scope,e.all_day,e.published,e.cancelled,now(),x[1]).run();
   if(!r.meta.changes)return json({error:'Not found.'},404);
   const action=Number(prior.published)===1&&e.published===0?'unpublish_event':Number(prior.published)===0&&e.published===1?'publish_event':'update_event';
   const changes=eventChangeFields.filter(([field])=>String(prior[field]??'')!==String(e[field]??'')).map(([field,label])=>({field:label,from:auditEventValue(field,prior[field]),to:auditEventValue(field,e[field])}));
