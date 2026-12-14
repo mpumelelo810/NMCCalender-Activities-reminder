@@ -11,8 +11,9 @@ export function validateEvent(b={}) {
  const errors=[], str=(v,n)=>String(v??'').trim().slice(0,n);
  const allDay=b.all_day===true||b.all_day===1||b.all_day==='1'||b.all_day==='true'||b.all_day==='on';
  const eventType=['birthday','activity','meeting'].includes(b.event_type)?b.event_type:(b.category==='meeting'?'meeting':'activity');
+ const calendarScope=['youth','ministry'].includes(b.calendar_scope)?b.calendar_scope:'youth';
  const checked=v=>v===true||v===1||v==='1'||v==='true'||v==='on';
- const value={title:str(b.title,120),date:str(b.date,10),start_time:allDay?'00:00':str(b.start_time,5),end_time:allDay?null:(str(b.end_time,5)||null),location:str(b.location,200),description:str(b.description,2000),category:eventType==='meeting'?'meeting':'activity',event_type:eventType,all_day:allDay?1:0,published:checked(b.published)?1:0,cancelled:checked(b.cancelled)?1:0};
+ const value={title:str(b.title,120),date:str(b.date,10),start_time:allDay?'00:00':str(b.start_time,5),end_time:allDay?null:(str(b.end_time,5)||null),location:str(b.location,200),description:str(b.description,2000),category:eventType==='meeting'?'meeting':'activity',event_type:eventType,calendar_scope:calendarScope,all_day:allDay?1:0,published:checked(b.published)?1:0,cancelled:checked(b.cancelled)?1:0};
  if(!value.title)errors.push('Enter a title.'); if(!validDate(value.date))errors.push('Enter a real date (YYYY-MM-DD).');
  if(!allDay&&!validTime(value.start_time))errors.push('Enter a start time like 14:30.'); if(!allDay&&value.end_time&&!validTime(value.end_time))errors.push('Enter an end time like 16:00, or leave it empty.');
  if(!allDay&&value.end_time&&validTime(value.start_time)&&value.end_time<=value.start_time)errors.push('End time must be after the start time.');
