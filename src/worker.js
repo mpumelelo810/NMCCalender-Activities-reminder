@@ -120,7 +120,7 @@ async function api(req,env,url){
  if(p==='/api/admin/runs'&&m==='GET')return json((await env.DB.prepare('SELECT id,job,report_date,subject,body,status,detail,created_at FROM notification_runs ORDER BY id DESC LIMIT 50').all()).results);
  if(p==='/api/admin/events'&&m==='POST'){
   const v=validateEvent(await req.json().catch(()=>({})));if(!v.ok)return json({errors:v.errors},400);const id=crypto.randomUUID(),e=v.value,t=now();
-  await env.DB.prepare('INSERT INTO events(id,title,date,start_time,end_time,location,description,category,event_type,calendar_scope,all_day,published,cancelled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.all_day,e.published,e.cancelled,t,t).run();
+  await env.DB.prepare('INSERT INTO events(id,title,date,start_time,end_time,location,description,category,event_type,calendar_scope,all_day,published,cancelled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,e.title,e.date,e.start_time,e.end_time,e.location,e.description,e.category,e.event_type,e.calendar_scope,e.all_day,e.published,e.cancelled,t,t).run();
   await audit(env,who.admin_id,'create_event',id,{title:e.title,date:e.date,summary:'Added a new calendar activity',changes:[{field:'Title',from:'—',to:e.title},{field:'Activity date',from:'—',to:e.date},{field:'Event type',from:'—',to:e.event_type}]});return json({id},201);
  }
  const publicationPath=p.match(/^\/api\/admin\/events\/([0-9a-f-]{36})\/publication$/);
