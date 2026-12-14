@@ -30,3 +30,11 @@ test('birthday and committee meeting reminders use explicit event types',()=>{
  assert.match(messages.find(x=>x.job==='meeting_agenda').body,/Planning/);
  assert.doesNotMatch(messages.find(x=>x.job==='meeting_agenda').body,/Bible study/);
 });
+
+test('calendar scope distinguishes ministry-wide events from youth activities',()=>{
+ const ministry=validateEvent({title:'Crossover Prayer Service',date:'2026-12-31',start_time:'18:00',calendar_scope:'ministry'});
+ assert.equal(ministry.ok,true);
+ assert.equal(ministry.value.calendar_scope,'ministry');
+ assert.equal(validateEvent({title:'Youth service',date:'2026-12-31',start_time:'18:00'}).value.calendar_scope,'youth');
+ assert.equal(validateEvent({title:'Fallback',date:'2026-12-31',start_time:'18:00',calendar_scope:'other'}).value.calendar_scope,'youth');
+});
